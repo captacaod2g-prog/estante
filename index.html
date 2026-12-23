@@ -19,7 +19,7 @@ small{color:#cbb49a;font-size:11px}
 dialog{width:94%;max-width:440px;max-height:88vh;border:0;border-radius:14px;background:#3a291d;color:inherit;padding:16px}dialog::backdrop{background:#000a}
 label{display:block;font-size:13px;margin:10px 0 3px;color:#cbb49a}
 input,select{width:100%;padding:11px;border-radius:8px;border:1px solid #6b4a32;background:#24180f;color:inherit;font-size:16px}
-.btn{padding:11px 14px;border-radius:8px;border:1px solid #6b4a32;background:none;color:inherit;font-size:15px}
+.btn{text-decoration:none;padding:11px 14px;border-radius:8px;border:1px solid #6b4a32;background:none;color:inherit;font-size:15px}
 .pri{background:#e0a458;color:#2b1d14;border-color:#e0a458;font-weight:700}
 .linha{display:flex;gap:8px;margin-top:14px;flex-wrap:wrap}
 .res{display:flex;gap:10px;padding:8px 0;border-bottom:1px solid #6b4a32;align-items:center}.res .capa{width:52px;flex:none;font-size:8px}
@@ -67,7 +67,10 @@ async function buscar(q){
   if(r.every(x=>x.status=='rejected'))throw 0;
   const listas=r.map(x=>x.value||[]),vistas=new Set(),a=[];
   for(let i=0;i<20;i++)for(const l of listas){const x=l[i];if(x&&x.capa&&!vistas.has(x.capa)){vistas.add(x.capa);a.push(x)}}
-  return a.length?a:listas.flat();
+  const todos=listas.flat(),chave=t=>String(t).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').split(/[:(\-]/)[0].trim();
+  return (a.length?a:todos).map(x=>{if(x.total)return x;
+    const n=todos.filter(y=>y.total&&chave(y.titulo)==chave(x.titulo)).map(y=>y.total).sort((p,q)=>p-q);
+    return n.length?{...x,total:n[n.length>>1],estimado:true}:x});
 }
 function reduzir(arquivo){
   return new Promise((ok,erro)=>{const img=new Image(),url=URL.createObjectURL(arquivo);
@@ -84,7 +87,7 @@ function abrirBusca(){
   $('#man').onclick=()=>editar({titulo:$('#q').value.trim(),autor:'',total:0,capa:''});
   $('#fb').onsubmit=async e=>{e.preventDefault();const res=$('#res');res.textContent='Buscando…';
     try{const a=await buscar($('#q').value.trim());
-      res.innerHTML=a.length?a.map((l,i)=>`<div class="res" data-i="${i}">${capa(l)}<div>${esc(l.titulo)}<br><small>${esc(l.autor)}${l.total?' · '+l.total+' pág.':''}</small></div></div>`).join(''):'Nada encontrado. Tente com o nome do autor ou use "Sem capa".';
+      res.innerHTML=a.length?a.map((l,i)=>`<div class="res" data-i="${i}">${capa(l)}<div>${esc(l.titulo)}<br><small>${esc(l.autor)}${l.total?' · '+(l.estimado?'cerca de ':'')+l.total+' pág.':''}</small></div></div>`).join(''):'Nada encontrado. Tente com o nome do autor ou use "Sem capa".';
       res.onclick=ev=>{const d=ev.target.closest('.res');if(d)editar({...a[d.dataset.i]})};
     }catch(err){res.textContent='Não consegui buscar. Verifique a internet e tente de novo.'}
   };
@@ -96,6 +99,7 @@ function editar(l){
   <label>Título</label><input id="t" required value="${esc(l.titulo)}">
   <label>Autor</label><input id="au" value="${esc(l.autor)}">
   <label>Situação</label><select id="s">${Object.entries({lendo:'Estou lendo',lido:'Já li',quero:'Quero ler'}).map(([k,v])=>`<option value="${k}" ${k==(l.status||'lendo')?'selected':''}>${v}</option>`).join('')}</select>
+  <div class="linha"><a class="btn" target="_blank" rel="noopener" href="https://www.amazon.com.br/s?k=${encodeURIComponent('livro '+l.titulo+' '+(l.autor||''))}">Ver na Amazon</a><a class="btn" target="_blank" rel="noopener" href="https://lista.mercadolivre.com.br/${encodeURIComponent('livro '+l.titulo).replace(/%20/g,'-')}">Ver no Mercado Livre</a></div>
   <label>Total de páginas (confira com o seu exemplar)</label><input id="tp" type="number" min="0" inputmode="numeric" value="${l.total||''}">
   <label>Página em que estou</label><input id="pa" type="number" min="0" inputmode="numeric" value="${l.atual||''}">
   <div class="linha"><button class="btn pri">Salvar</button><button type="button" class="btn" id="x">Cancelar</button>${novo?'':'<button type="button" class="btn" id="del">Excluir</button>'}</div></form>`;
@@ -108,7 +112,8 @@ function editar(l){
     if(total&&atual>total)atual=total;
     if(status=='lendo'&&total&&atual==total)status='lido';
     if(status=='lido')atual=total;
-    const d={...l,titulo:$('#t').value.trim(),autor:$('#au').value.trim(),total,atual,status,id:l.id||String(Date.now())};
+    const {estimado,...base}=l;
+    const d={...base,titulo:$('#t').value.trim(),autor:$('#au').value.trim(),total,atual,status,id:l.id||String(Date.now())};
     if(novo)livros.unshift(d);else livros=livros.map(x=>x.id===d.id?d:x);
     dlg.close();salvar()};
 }
