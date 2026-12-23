@@ -99,7 +99,7 @@ function editar(l){
   <label>Título</label><input id="t" required value="${esc(l.titulo)}">
   <label>Autor</label><input id="au" value="${esc(l.autor)}">
   <label>Situação</label><select id="s">${Object.entries({lendo:'Estou lendo',lido:'Já li',quero:'Quero ler'}).map(([k,v])=>`<option value="${k}" ${k==(l.status||'lendo')?'selected':''}>${v}</option>`).join('')}</select>
-  <div class="linha"><a class="btn" target="_blank" rel="noopener" href="https://www.amazon.com.br/s?k=${encodeURIComponent('livro '+l.titulo+' '+(l.autor||''))}">Ver na Amazon</a><a class="btn" target="_blank" rel="noopener" href="https://lista.mercadolivre.com.br/${encodeURIComponent('livro '+l.titulo).replace(/%20/g,'-')}">Ver no Mercado Livre</a></div>
+  <div class="linha"><a class="btn" target="_blank" rel="noopener" href="https://www.amazon.com.br/s?k=${encodeURIComponent('livro '+l.titulo+' '+(l.autor||''))}">Ver na Amazon</a><a class="btn" target="_blank" rel="noopener" href="https://lista.mercadolivre.com.br/${encodeURIComponent('livro '+l.titulo).replace(/%20/g,'-')}">Ver no Mercado Livre</a><a class="btn" target="_blank" rel="noopener" href="https://www.estantevirtual.com.br/busca?q=${encodeURIComponent(l.titulo+' '+(l.autor||''))}">Ver em sebos</a></div>
   <label>Total de páginas (confira com o seu exemplar)</label><input id="tp" type="number" min="0" inputmode="numeric" value="${l.total||''}">
   <label>Página em que estou</label><input id="pa" type="number" min="0" inputmode="numeric" value="${l.atual||''}">
   <div class="linha"><button class="btn pri">Salvar</button><button type="button" class="btn" id="x">Cancelar</button>${novo?'':'<button type="button" class="btn" id="del">Excluir</button>'}</div></form>`;
