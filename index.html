@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="pt-BR"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#2b1d14">
+<link rel="manifest" href="manifest.json"><link rel="icon" href="icon-192.png"><link rel="apple-touch-icon" href="icon-192.png">
+<title>Minha Estante</title>
+<style>
+*{box-sizing:border-box}body{margin:0;font:16px system-ui,sans-serif;background:#2b1d14;color:#f6ead9;padding:16px 14px 100px}
+h1{font:700 26px Georgia,serif;margin:4px 0 2px}#resumo{color:#cbb49a;font-size:14px}
+nav{display:flex;gap:6px;margin:14px 0}nav button{flex:1;padding:9px 2px;border-radius:20px;border:1px solid #6b4a32;background:none;color:inherit;font-size:13px}
+nav button.on{background:#e0a458;color:#2b1d14;border-color:#e0a458;font-weight:700}
+#grade{display:grid;grid-template-columns:repeat(3,1fr);column-gap:12px}
+.livro{padding:14px 0 8px;border-bottom:9px solid #7a5236;display:flex;flex-direction:column;justify-content:flex-end;min-width:0}
+.capa{aspect-ratio:2/3;width:100%;border-radius:3px 6px 6px 3px;object-fit:cover;background:#8c3f2f;box-shadow:3px 3px 8px #0008;display:flex;align-items:center;justify-content:center;text-align:center;padding:6px;font:13px Georgia,serif;overflow:hidden}
+img.capa{padding:0}.nome{font-size:12px;margin-top:6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.barra{height:5px;background:#0006;border-radius:3px;margin-top:4px;overflow:hidden}.barra i{display:block;height:100%;background:#8fc46b}
+small{color:#cbb49a;font-size:11px}
+#add{position:fixed;right:18px;bottom:24px;width:60px;height:60px;border-radius:50%;border:0;background:#e0a458;color:#2b1d14;font-size:32px;box-shadow:0 4px 12px #0009}
+dialog{width:94%;max-width:440px;max-height:88vh;border:0;border-radius:14px;background:#3a291d;color:inherit;padding:16px}dialog::backdrop{background:#000a}
+label{display:block;font-size:13px;margin:10px 0 3px;color:#cbb49a}
+input,select{width:100%;padding:11px;border-radius:8px;border:1px solid #6b4a32;background:#24180f;color:inherit;font-size:16px}
+.btn{padding:11px 14px;border-radius:8px;border:1px solid #6b4a32;background:none;color:inherit;font-size:15px}
+.pri{background:#e0a458;color:#2b1d14;border-color:#e0a458;font-weight:700}
+.linha{display:flex;gap:8px;margin-top:14px;flex-wrap:wrap}
+.res{display:flex;gap:10px;padding:8px 0;border-bottom:1px solid #6b4a32;align-items:center}.res .capa{width:52px;flex:none;font-size:8px}
+footer{display:flex;gap:8px;justify-content:center;margin-top:28px}footer .btn{font-size:12px}
+</style></head><body>
+<h1>📚 Minha Estante</h1><div id="resumo"></div>
+<nav id="abas"></nav><div id="grade"></div>
+<footer><button class="btn" id="exp">Salvar backup</button><button class="btn" id="imp">Restaurar backup</button><input type="file" id="arq" accept=".json,application/json" hidden></footer>
+<button id="add" aria-label="Adicionar livro">+</button>
+<dialog id="dlg"></dialog>
+<script>
+const $=s=>document.querySelector(s), CHAVE='estante-v1';
+const ST={lendo:'Lendo',lido:'Lidos',quero:'Quero ler'};
+let livros=[]; try{livros=JSON.parse(localStorage.getItem(CHAVE))||[]}catch(e){}
+let aba='todos';
+function salvar(){try{localStorage.setItem(CHAVE,JSON.stringify(livros))}catch(e){alert('Não consegui salvar no celular.')}render()}
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const capa=l=>l.capa?`<img class="capa" src="${esc(l.capa)}" alt="">`:`<div class="capa">${esc(l.titulo)}</div>`;
+const pct=l=>l.total?Math.min(100,Math.round(l.atual/l.total*100)):0;
+function render(){
+  $('#resumo').textContent=`${livros.filter(l=>l.status=='lido').length} lidos · ${livros.filter(l=>l.status=='lendo').length} lendo`;
+  $('#abas').innerHTML=Object.entries({todos:'Todos',...ST}).map(([k,v])=>`<button data-a="${k}" class="${k==aba?'on':''}">${v}</button>`).join('');
+  const lista=livros.filter(l=>aba=='todos'||l.status==aba);
+  $('#grade').innerHTML=lista.map(l=>`<div class="livro" data-id="${esc(l.id)}">${capa(l)}<div class="nome">${esc(l.titulo)}</div>${
+    l.status=='lendo'?`<div class="barra"><i style="width:${pct(l)}%"></i></div><small>${l.total?`faltam ${Math.max(0,l.total-l.atual)} pág. · ${pct(l)}%`:'informe o total'}</small>`
+    :`<small>${l.status=='lido'?'✓ lido':'na fila'}</small>`}</div>`).join('')||'<p style="grid-column:1/-1;text-align:center;color:#cbb49a">Nenhum livro aqui ainda. Toque no + para adicionar.</p>';
+}
+async function google(q){
+  const r=await fetch('https://www.googleapis.com/books/v1/volumes?maxResults=10&q='+encodeURIComponent(q));
+  if(!r.ok)throw 0;
+  return ((await r.json()).items||[]).map(({volumeInfo:v})=>({titulo:v.title,autor:(v.authors||[]).join(', '),total:v.pageCount||0,capa:(v.imageLinks?.thumbnail||'').replace('http:','https:')}));
+}
+async function openlib(q){
+  const r=await fetch('https://openlibrary.org/search.json?limit=10&fields=title,author_name,cover_i,number_of_pages_median&q='+encodeURIComponent(q));
+  if(!r.ok)throw 0;
+  return (await r.json()).docs.map(d=>({titulo:d.title,autor:(d.author_name||[]).join(', '),total:d.number_of_pages_median||0,capa:d.cover_i?`https://covers.openlibrary.org/b/id/${d.cover_i}-M.jpg`:''}));
+}
+async function buscar(q){
+  let a=[],falhas=0;
+  try{a=await google(q)}catch(e){falhas++}
+  if(!a.some(x=>x.capa)){try{a=a.concat(await openlib(q))}catch(e){falhas++}}
+  if(falhas==2)throw 0;
+  return a.sort((x,y)=>!!y.capa-!!x.capa);
+}
+const dlg=$('#dlg');
+function abrirBusca(){
+  dlg.innerHTML=`<form id="fb"><label>Nome do livro</label><input id="q" required placeholder="Ex.: Dom Casmurro"><div class="linha"><button class="btn pri">Buscar capa</button><button type="button" class="btn" id="man">Sem capa</button><button type="button" class="btn" id="x">Fechar</button></div></form><div id="res"></div>`;
+  dlg.showModal();
+  $('#x').onclick=()=>dlg.close();
+  $('#man').onclick=()=>editar({titulo:$('#q').value.trim(),autor:'',total:0,capa:''});
+  $('#fb').onsubmit=async e=>{e.preventDefault();const res=$('#res');res.textContent='Buscando…';
+    try{const a=await buscar($('#q').value.trim());
+      res.innerHTML=a.length?a.map((l,i)=>`<div class="res" data-i="${i}">${capa(l)}<div>${esc(l.titulo)}<br><small>${esc(l.autor)}${l.total?' · '+l.total+' pág.':''}</small></div></div>`).join(''):'Nada encontrado. Tente com o nome do autor ou use "Sem capa".';
+      res.onclick=ev=>{const d=ev.target.closest('.res');if(d)editar({...a[d.dataset.i]})};
+    }catch(err){res.textContent='Não consegui buscar. Verifique a internet e tente de novo.'}
+  };
+}
+function editar(l){
+  const novo=!l.id;
+  dlg.innerHTML=`<form id="fe"><div style="width:100px;margin:auto">${capa(l)}</div>
+  <label>Título</label><input id="t" required value="${esc(l.titulo)}">
+  <label>Autor</label><input id="au" value="${esc(l.autor)}">
+  <label>Situação</label><select id="s">${Object.entries({lendo:'Estou lendo',lido:'Já li',quero:'Quero ler'}).map(([k,v])=>`<option value="${k}" ${k==(l.status||'lendo')?'selected':''}>${v}</option>`).join('')}</select>
+  <label>Total de páginas (confira com o seu exemplar)</label><input id="tp" type="number" min="0" inputmode="numeric" value="${l.total||''}">
+  <label>Página em que estou</label><input id="pa" type="number" min="0" inputmode="numeric" value="${l.atual||''}">
+  <div class="linha"><button class="btn pri">Salvar</button><button type="button" class="btn" id="x">Cancelar</button>${novo?'':'<button type="button" class="btn" id="del">Excluir</button>'}</div></form>`;
+  if(!dlg.open)dlg.showModal();
+  $('#x').onclick=()=>dlg.close();
+  if(!novo)$('#del').onclick=()=>{if(confirm('Excluir este livro?')){livros=livros.filter(x=>x.id!==l.id);dlg.close();salvar()}};
+  $('#fe').onsubmit=e=>{e.preventDefault();
+    const total=+$('#tp').value||0;let atual=+$('#pa').value||0,status=$('#s').value;
+    if(total&&atual>total)atual=total;
+    if(status=='lendo'&&total&&atual==total)status='lido';
+    if(status=='lido')atual=total;
+    const d={...l,titulo:$('#t').value.trim(),autor:$('#au').value.trim(),total,atual,status,id:l.id||String(Date.now())};
+    if(novo)livros.unshift(d);else livros=livros.map(x=>x.id===d.id?d:x);
+    dlg.close();salvar()};
+}
+$('#add').onclick=abrirBusca;
+$('#abas').onclick=e=>{if(e.target.dataset.a){aba=e.target.dataset.a;render()}};
+$('#grade').onclick=e=>{const d=e.target.closest('.livro');if(d)editar(livros.find(l=>l.id===d.dataset.id))};
+$('#exp').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(livros)],{type:'application/json'}));a.download='estante-backup.json';a.click()};
+$('#imp').onclick=()=>$('#arq').click();
+$('#arq').onchange=async e=>{try{const d=JSON.parse(await e.target.files[0].text());
+  if(!Array.isArray(d)||!d.every(x=>x&&x.id&&x.titulo&&ST[x.status]))throw 0;
+  if(confirm(`Substituir a estante atual por ${d.length} livros do backup?`)){livros=d.map(x=>({...x,id:String(x.id),total:+x.total||0,atual:+x.atual||0}));salvar()}
+}catch(err){alert('Arquivo de backup inválido.')}e.target.value=''};
+render();
+navigator.storage?.persist?.();
+if('serviceWorker'in navigator&&location.protocol=='https:')navigator.serviceWorker.register('sw.js');
+</script></body></html>
