@@ -48,21 +48,33 @@ function render(){
     :`<small>${l.status=='lido'?'✓ lido':'na fila'}</small>`}</div>`).join('')||'<p style="grid-column:1/-1;text-align:center;color:#cbb49a">Nenhum livro aqui ainda. Toque no + para adicionar.</p>';
 }
 async function google(q){
-  const r=await fetch('https://www.googleapis.com/books/v1/volumes?maxResults=10&q='+encodeURIComponent(q));
+  const r=await fetch('https://www.googleapis.com/books/v1/volumes?maxResults=20&q='+encodeURIComponent(q));
   if(!r.ok)throw 0;
   return ((await r.json()).items||[]).map(({volumeInfo:v})=>({titulo:v.title,autor:(v.authors||[]).join(', '),total:v.pageCount||0,capa:(v.imageLinks?.thumbnail||'').replace('http:','https:')}));
 }
 async function openlib(q){
-  const r=await fetch('https://openlibrary.org/search.json?limit=10&fields=title,author_name,cover_i,number_of_pages_median&q='+encodeURIComponent(q));
+  const r=await fetch('https://openlibrary.org/search.json?limit=20&fields=title,author_name,cover_i,number_of_pages_median&q='+encodeURIComponent(q));
   if(!r.ok)throw 0;
   return (await r.json()).docs.map(d=>({titulo:d.title,autor:(d.author_name||[]).join(', '),total:d.number_of_pages_median||0,capa:d.cover_i?`https://covers.openlibrary.org/b/id/${d.cover_i}-M.jpg`:''}));
 }
+async function apple(q){
+  const r=await fetch('https://itunes.apple.com/search?country=br&media=ebook&limit=20&term='+encodeURIComponent(q));
+  if(!r.ok)throw 0;
+  return (await r.json()).results.map(d=>({titulo:d.trackName,autor:d.artistName||'',total:0,capa:(d.artworkUrl100||'').replace('100x100','400x400')}));
+}
 async function buscar(q){
-  let a=[],falhas=0;
-  try{a=await google(q)}catch(e){falhas++}
-  if(!a.some(x=>x.capa)){try{a=a.concat(await openlib(q))}catch(e){falhas++}}
-  if(falhas==2)throw 0;
-  return a.sort((x,y)=>!!y.capa-!!x.capa);
+  const r=await Promise.allSettled([google(q),google('intitle:'+q),apple(q),openlib(q)]);
+  if(r.every(x=>x.status=='rejected'))throw 0;
+  const listas=r.map(x=>x.value||[]),vistas=new Set(),a=[];
+  for(let i=0;i<20;i++)for(const l of listas){const x=l[i];if(x&&x.capa&&!vistas.has(x.capa)){vistas.add(x.capa);a.push(x)}}
+  return a.length?a:listas.flat();
+}
+function reduzir(arquivo){
+  return new Promise((ok,erro)=>{const img=new Image(),url=URL.createObjectURL(arquivo);
+    img.onload=()=>{const c=document.createElement('canvas');c.width=300;c.height=450;
+      const e=Math.max(300/img.width,450/img.height),w=img.width*e,h=img.height*e;
+      c.getContext('2d').drawImage(img,(300-w)/2,(450-h)/2,w,h);URL.revokeObjectURL(url);ok(c.toDataURL('image/jpeg',.8))};
+    img.onerror=erro;img.src=url});
 }
 const dlg=$('#dlg');
 function abrirBusca(){
@@ -79,7 +91,8 @@ function abrirBusca(){
 }
 function editar(l){
   const novo=!l.id;
-  dlg.innerHTML=`<form id="fe"><div style="width:100px;margin:auto">${capa(l)}</div>
+  dlg.innerHTML=`<form id="fe"><div id="prev" style="width:100px;margin:auto">${capa(l)}</div>
+  <label>Capa: usar foto do livro ou imagem salva</label><input id="foto" type="file" accept="image/*">
   <label>Título</label><input id="t" required value="${esc(l.titulo)}">
   <label>Autor</label><input id="au" value="${esc(l.autor)}">
   <label>Situação</label><select id="s">${Object.entries({lendo:'Estou lendo',lido:'Já li',quero:'Quero ler'}).map(([k,v])=>`<option value="${k}" ${k==(l.status||'lendo')?'selected':''}>${v}</option>`).join('')}</select>
@@ -88,6 +101,7 @@ function editar(l){
   <div class="linha"><button class="btn pri">Salvar</button><button type="button" class="btn" id="x">Cancelar</button>${novo?'':'<button type="button" class="btn" id="del">Excluir</button>'}</div></form>`;
   if(!dlg.open)dlg.showModal();
   $('#x').onclick=()=>dlg.close();
+  $('#foto').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{l={...l,capa:await reduzir(f)};$('#prev').innerHTML=capa(l)}catch(err){alert('Não consegui ler essa imagem.')}};
   if(!novo)$('#del').onclick=()=>{if(confirm('Excluir este livro?')){livros=livros.filter(x=>x.id!==l.id);dlg.close();salvar()}};
   $('#fe').onsubmit=e=>{e.preventDefault();
     const total=+$('#tp').value||0;let atual=+$('#pa').value||0,status=$('#s').value;
