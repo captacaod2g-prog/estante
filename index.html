@@ -27,7 +27,7 @@ footer{display:flex;gap:8px;justify-content:center;margin-top:28px}footer .btn{f
 </style></head><body>
 <h1>📚 Minha Estante</h1><div id="resumo"></div>
 <nav id="abas"></nav><div id="grade"></div>
-<footer><button class="btn" id="exp">Salvar backup</button><button class="btn" id="imp">Restaurar backup</button><input type="file" id="arq" accept=".json,application/json" hidden></footer>
+<footer><button class="btn" id="exp">Salvar backup</button><button class="btn" id="imp">Importar / restaurar</button><input type="file" id="arq" accept=".json,application/json" hidden></footer>
 <button id="add" aria-label="Adicionar livro">+</button>
 <dialog id="dlg"></dialog>
 <script>
@@ -124,7 +124,9 @@ $('#exp').onclick=()=>{const a=document.createElement('a');a.href=URL.createObje
 $('#imp').onclick=()=>$('#arq').click();
 $('#arq').onchange=async e=>{try{const d=JSON.parse(await e.target.files[0].text());
   if(!Array.isArray(d)||!d.every(x=>x&&x.id&&x.titulo&&ST[x.status]))throw 0;
-  if(confirm(`Substituir a estante atual por ${d.length} livros do backup?`)){livros=d.map(x=>({...x,id:String(x.id),total:+x.total||0,atual:+x.atual||0}));salvar()}
+  if(confirm(`Importar ${d.length} livro(s)? Os outros livros da estante continuam.`)){
+    const novos=d.map(x=>({...x,id:String(x.id),total:+x.total||0,atual:+x.atual||0})),t=x=>String(x.titulo).trim().toLowerCase();
+    livros=[...novos,...livros.filter(l=>!novos.some(n=>n.id===l.id||t(n)===t(l)))];salvar()}
 }catch(err){alert('Arquivo de backup inválido.')}e.target.value=''};
 render();
 navigator.storage?.persist?.();
