@@ -62,7 +62,27 @@ async function apple(q){
   if(!r.ok)throw 0;
   return (await r.json()).results.map(d=>({titulo:d.trackName,autor:d.artistName||'',total:0,capa:(d.artworkUrl100||'').replace('100x100','400x400')}));
 }
+async function brasilapi(n){
+  const r=await fetch('https://brasilapi.com.br/api/isbn/v1/'+n);
+  if(r.status==404)return [];
+  if(!r.ok)throw 0;
+  const d=await r.json();
+  return [{titulo:d.title,autor:(d.authors||[]).join(', '),total:d.page_count||0,capa:(d.cover_url||'').replace('http:','https:')}];
+}
+async function porIsbn(n){
+  const r=await Promise.allSettled([brasilapi(n),google('isbn:'+n),openlib('isbn:'+n)]);
+  if(r.every(x=>x.status=='rejected'))throw 0;
+  const a=r.flatMap(x=>x.value||[]).filter(x=>x.titulo);
+  if(!a.length)return a;
+  const total=a.find(x=>x.total)?.total||0;
+  let capa=a.find(x=>x.capa)?.capa||'';
+  if(!capa){const u=`https://covers.openlibrary.org/b/isbn/${n}-M.jpg`;
+    if(await new Promise(ok=>{const i=new Image();i.onload=()=>ok(i.width>1);i.onerror=()=>ok(false);i.src=u+'?default=false'}))capa=u}
+  return a.map(x=>({...x,total:x.total||total,capa:x.capa||capa}));
+}
 async function buscar(q){
+  const n=q.replace(/[\s-]/g,'').toUpperCase();
+  if(/^(\d{9}[\dX]|97[89]\d{10})$/.test(n))return porIsbn(n);
   const r=await Promise.allSettled([google(q),google('intitle:'+q),apple(q),openlib(q)]);
   if(r.every(x=>x.status=='rejected'))throw 0;
   const listas=r.map(x=>x.value||[]),vistas=new Set(),a=[];
@@ -81,7 +101,7 @@ function reduzir(arquivo){
 }
 const dlg=$('#dlg');
 function abrirBusca(){
-  dlg.innerHTML=`<form id="fb"><label>Nome do livro</label><input id="q" required placeholder="Ex.: Dom Casmurro"><div class="linha"><button class="btn pri">Buscar capa</button><button type="button" class="btn" id="man">Sem capa</button><button type="button" class="btn" id="x">Fechar</button></div></form><div id="res"></div>`;
+  dlg.innerHTML=`<form id="fb"><label>Nome do livro ou ISBN</label><input id="q" required placeholder="Ex.: Dom Casmurro"><div class="linha"><button class="btn pri">Buscar capa</button><button type="button" class="btn" id="man">Sem capa</button><button type="button" class="btn" id="x">Fechar</button></div></form><div id="res"></div>`;
   dlg.showModal();
   $('#x').onclick=()=>dlg.close();
   $('#man').onclick=()=>editar({titulo:$('#q').value.trim(),autor:'',total:0,capa:''});
