@@ -9,7 +9,7 @@ h1,h2{font-family:Literata,Georgia,serif;margin:0;line-height:1.2}
 .topo{background:var(--pano);color:#f4f7f3}
 .faixa,main{max-width:1120px;margin:auto;padding-left:18px;padding-right:18px}
 .faixa{display:flex;align-items:center;justify-content:space-between;gap:12px;padding-top:calc(18px + env(safe-area-inset-top));padding-bottom:18px}
-h1{font-size:clamp(1.6rem,5vw,2.3rem);font-weight:600}.marca p{margin:4px 0 0;opacity:.82;font-size:.92rem}
+h1{font-size:clamp(1.6rem,5vw,2.3rem);font-weight:600}.marca p:empty{display:none}.marca p{margin:4px 0 0;opacity:.82;font-size:.92rem}
 main{padding-top:18px;padding-bottom:110px}
 #agora{display:flex;gap:14px;overflow-x:auto;scroll-snap-type:x mandatory}
 #agora:not(:empty){margin-bottom:22px}

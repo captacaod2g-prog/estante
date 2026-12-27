@@ -15,12 +15,16 @@ function salvar(){
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const capa=l=>l.capa?`<img class="capa" src="${esc(l.capa)}" alt="">`:`<div class="capa">${esc(l.titulo)}</div>`;
 const pct=l=>l.total?Math.min(100,Math.round(l.atual/l.total*100)):0;
+const hoje=()=>new Date().toLocaleDateString('sv-SE');
 const limpo=s=>String(s??'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
 const faltam=l=>l.total?`Faltam ${Math.max(0,l.total-l.atual)} de ${l.total} páginas`:'Informe o total de páginas';
 function render(){
   const conta=s=>livros.filter(l=>l.status==s).length;
   const lidos=conta('lido'),lendo=conta('lendo');
+  const terminados=inicio=>livros.filter(l=>l.status=='lido'&&l.fim?.startsWith(inicio)).length;
+  const noMes=terminados(hoje().slice(0,7)),noAno=terminados(hoje().slice(0,4));
   $('#resumo').textContent=livros.length?`${lidos} ${lidos==1?'lido':'lidos'}, ${lendo} em leitura, ${conta('quero')} na fila`:'Os livros que você leu, lê e quer ler';
+  $('#ritmo').textContent=noAno?`Terminados: ${noMes} neste mês, ${noAno} em ${hoje().slice(0,4)}`:'';
   $('#abas').innerHTML=Object.entries({todos:'Todos',...ST}).map(([k,v])=>`<button data-a="${k}" aria-pressed="${k==aba}">${v}</button>`).join('');
   const q=limpo(filtro.trim());
   const lendoAgora=aba=='todos'&&!q?livros.filter(l=>l.status=='lendo'):[];
@@ -29,7 +33,7 @@ function render(){
     <p class="quanto">${faltam(l)}${l.total?` (${pct(l)}%)`:''}</p><button type="button" class="btn pri" data-pagina>Atualizar página</button></div></article>`).join('');
   const lista=livros.filter(l=>(aba=='todos'||l.status==aba)&&(!q||limpo(l.titulo+' '+(l.autor||'')).includes(q)));
   $('#grade').innerHTML=lista.map(l=>`<button type="button" class="livro ${esc(l.status)}" data-id="${esc(l.id)}"><span class="pe">${capa(l)}</span><span class="nome">${esc(l.titulo)}</span><small>${
-    l.status=='lendo'?(l.total?pct(l)+'% lido':'lendo'):l.status=='lido'?'lido':'quero ler'}</small></button>`).join('')
+    l.status=='lendo'?(l.total?pct(l)+'% lido':'lendo'):l.status=='lido'?(l.fim?'lido em '+l.fim.split('-').reverse().join('/'):'lido'):'quero ler'}</small></button>`).join('')
     ||`<p class="vazio">${q?'Nenhum livro com esse nome na sua estante.':'Esta prateleira está vazia. Use “Adicionar livro” para começar.'}</p>`;
 }
 async function google(q){
@@ -104,12 +108,17 @@ function editar(l){
   <label for="t">Título</label><input id="t" required value="${esc(l.titulo)}">
   <label for="au">Autor</label><input id="au" value="${esc(l.autor)}">
   <label for="s">Situação</label><select id="s">${Object.entries({lendo:'Estou lendo',lido:'Já li',quero:'Quero ler'}).map(([k,v])=>`<option value="${k}" ${k==(l.status||'lendo')?'selected':''}>${v}</option>`).join('')}</select>
+  <div id="campoFim"><label for="fim">Terminei em</label><input id="fim" type="date" max="${hoje()}" value="${esc(l.fim||'')}"></div>
   <div class="linha"><a class="btn" target="_blank" rel="noopener" href="https://www.amazon.com.br/s?k=${encodeURIComponent('livro '+l.titulo+' '+(l.autor||''))}">Ver na Amazon</a><a class="btn" target="_blank" rel="noopener" href="https://lista.mercadolivre.com.br/${encodeURIComponent('livro '+l.titulo).replace(/%20/g,'-')}">Ver no Mercado Livre</a><a class="btn" target="_blank" rel="noopener" href="https://www.estantevirtual.com.br/busca?q=${encodeURIComponent(l.titulo+' '+(l.autor||''))}">Ver em sebos</a></div>
   <label for="tp">Total de páginas (confira com o seu exemplar)</label><input id="tp" type="number" min="0" inputmode="numeric" value="${l.total||''}">
   <label for="pa">Página em que estou</label><input id="pa" type="number" min="0" inputmode="numeric" value="${l.atual||''}"></div></div>
   <div class="linha"><button class="btn pri">Salvar</button><button type="button" class="btn" id="x">Cancelar</button>${novo?'':'<button type="button" class="btn" id="del">Excluir</button>'}</div></form>`;
   if(!dlg.open)dlg.showModal();
   $('#x').onclick=()=>dlg.close();
+  // Ao marcar como lido, já sugere a data de hoje (dá para mudar ou apagar).
+  const mostrarFim=()=>$('#campoFim').hidden=$('#s').value!='lido';
+  $('#s').onchange=()=>{if($('#s').value=='lido'&&l.status!='lido'&&!$('#fim').value)$('#fim').value=hoje();mostrarFim()};
+  mostrarFim();
   $('#foto').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{l={...l,capa:await reduzir(f)};$('#prev').innerHTML=capa(l)}catch(err){alert('Não consegui ler essa imagem.')}};
   if(!novo)$('#del').onclick=()=>{if(confirm('Excluir este livro?')){livros=livros.filter(x=>x.id!==l.id);dlg.close();salvar()}};
   $('#fe').onsubmit=e=>{e.preventDefault();
@@ -120,6 +129,9 @@ function editar(l){
     const {estimado,...base}=l;
     const d={...base,titulo:$('#t').value.trim(),autor:$('#au').value.trim(),total,atual,status,id:l.id||String(Date.now())};
     if(novo)livros.unshift(d);else livros=livros.map(x=>x.id===d.id?d:x);
+    // Data de término: a do campo; se terminou só ao informar a última página, hoje.
+    const fim=status!='lido'?'':$('#s').value=='lido'?$('#fim').value:hoje();
+    if(fim)d.fim=fim;else delete d.fim;
     dlg.close();salvar()};
 }
 $('#add').onclick=abrirBusca;
