@@ -13,7 +13,10 @@ function salvar(){
   guardar();render()
 }
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
-const capa=l=>l.capa?`<img class="capa" src="${esc(l.capa)}" alt="">`:`<div class="capa">${esc(l.titulo)}</div>`;
+// cor fixa por título, para os livros sem capa não ficarem todos iguais
+const CORES=['#7a3b33','#2f4b6e','#3f5a3a','#6b3f6e','#8a5a1f','#1f5c5f','#4a4a52','#8c3b54'];
+const cor=t=>CORES[[...String(t||'')].reduce((s,c)=>(s*31+c.codePointAt(0))>>>0,7)%CORES.length];
+const capa=l=>l.capa?`<img class="capa" src="${esc(l.capa)}" alt="">`:`<div class="capa" style="background:${cor(l.titulo)}">${esc(l.titulo)}</div>`;
 const pct=l=>l.total?Math.min(100,Math.round(l.atual/l.total*100)):0;
 const hoje=()=>new Date().toLocaleDateString('sv-SE');
 const limpo=s=>String(s??'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
