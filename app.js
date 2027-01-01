@@ -1,7 +1,17 @@
 import {criarNuvem} from './nuvem.js';
 const $=s=>document.querySelector(s), CHAVE='estante-v1';
 const ST={lendo:'Lendo',lido:'Lidos',quero:'Quero ler'};
-let livros=[]; try{livros=JSON.parse(localStorage.getItem(CHAVE))||[]}catch(e){}
+// Confere os campos de um livro que veio de fora (backup, conta ou versão antiga). Devolve null se não dá para usar.
+const num=v=>{const n=Math.floor(+v);return n>0&&isFinite(n)?n:0};
+function limparLivro(x){
+  if(!x||!x.id||!x.titulo||!Object.hasOwn(ST,x.status))return null;
+  const total=num(x.total),atual=num(x.atual),capa=String(x.capa||'');
+  const l={...x,id:String(x.id),titulo:String(x.titulo),autor:String(x.autor||''),total,atual:total?Math.min(atual,total):atual,
+    capa:/^(https?:\/\/|data:image\/)/i.test(capa)?capa:''};
+  if(/^\d{4}-\d{2}-\d{2}$/.test(l.fim))l.fim=String(l.fim);else delete l.fim;
+  return l;
+}
+let livros=[]; try{livros=(JSON.parse(localStorage.getItem(CHAVE))||[]).map(limparLivro).filter(Boolean)}catch(e){}
 let aba='todos',filtro='';
 function guardar(){try{localStorage.setItem(CHAVE,JSON.stringify(livros))}catch(e){alert('Não consegui salvar neste aparelho.')}}
 // Grava no aparelho e avisa a conta Google só do que mudou.
@@ -36,26 +46,28 @@ function render(){
     <p class="quanto">${faltam(l)}${l.total?` (${pct(l)}%)`:''}</p><button type="button" class="btn pri" data-pagina>Atualizar página</button></div></article>`).join('');
   const lista=livros.filter(l=>(aba=='todos'||l.status==aba)&&(!q||limpo(l.titulo+' '+(l.autor||'')).includes(q)));
   $('#grade').innerHTML=lista.map(l=>`<button type="button" class="livro ${esc(l.status)}" data-id="${esc(l.id)}"><span class="pe">${capa(l)}</span><span class="nome">${esc(l.titulo)}</span><small>${
-    l.status=='lendo'?(l.total?pct(l)+'% lido':'lendo'):l.status=='lido'?(l.fim?'lido em '+l.fim.split('-').reverse().join('/'):'lido'):'quero ler'}</small></button>`).join('')
+    l.status=='lendo'?(l.total?pct(l)+'% lido':'lendo'):l.status=='lido'?(l.fim?'lido em '+esc(l.fim.split('-').reverse().join('/')):'lido'):'quero ler'}</small></button>`).join('')
     ||`<p class="vazio">${q?'Nenhum livro com esse nome na sua estante.':'Esta prateleira está vazia. Use “Adicionar livro” para começar.'}</p>`;
 }
+// Nenhum site de busca segura a tela: depois de 8 segundos segue com os outros.
+const ESPERA=8000, pegar=u=>fetch(u,{signal:AbortSignal.timeout(ESPERA)});
 async function google(q){
-  const r=await fetch('https://www.googleapis.com/books/v1/volumes?maxResults=20&q='+encodeURIComponent(q));
+  const r=await pegar('https://www.googleapis.com/books/v1/volumes?maxResults=20&q='+encodeURIComponent(q));
   if(!r.ok)throw 0;
   return ((await r.json()).items||[]).map(({volumeInfo:v})=>({titulo:v.title,autor:(v.authors||[]).join(', '),total:v.pageCount||0,capa:(v.imageLinks?.thumbnail||'').replace('http:','https:')}));
 }
 async function openlib(q){
-  const r=await fetch('https://openlibrary.org/search.json?limit=20&fields=title,author_name,cover_i,number_of_pages_median&q='+encodeURIComponent(q));
+  const r=await pegar('https://openlibrary.org/search.json?limit=20&fields=title,author_name,cover_i,number_of_pages_median&q='+encodeURIComponent(q));
   if(!r.ok)throw 0;
   return (await r.json()).docs.map(d=>({titulo:d.title,autor:(d.author_name||[]).join(', '),total:d.number_of_pages_median||0,capa:d.cover_i?`https://covers.openlibrary.org/b/id/${d.cover_i}-M.jpg`:''}));
 }
 async function apple(q){
-  const r=await fetch('https://itunes.apple.com/search?country=br&media=ebook&limit=20&term='+encodeURIComponent(q));
+  const r=await pegar('https://itunes.apple.com/search?country=br&media=ebook&limit=20&term='+encodeURIComponent(q));
   if(!r.ok)throw 0;
   return (await r.json()).results.map(d=>({titulo:d.trackName,autor:d.artistName||'',total:0,capa:(d.artworkUrl100||'').replace('100x100','400x400')}));
 }
 async function brasilapi(n){
-  const r=await fetch('https://brasilapi.com.br/api/isbn/v1/'+n);
+  const r=await pegar('https://brasilapi.com.br/api/isbn/v1/'+n);
   if(r.status==404)return [];
   if(!r.ok)throw 0;
   const d=await r.json();
@@ -69,7 +81,7 @@ async function porIsbn(n){
   const total=a.find(x=>x.total)?.total||0;
   let capa=a.find(x=>x.capa)?.capa||'';
   if(!capa){const u=`https://covers.openlibrary.org/b/isbn/${n}-M.jpg`;
-    if(await new Promise(ok=>{const i=new Image();i.onload=()=>ok(i.width>1);i.onerror=()=>ok(false);i.src=u+'?default=false'}))capa=u}
+    if(await new Promise(ok=>{const i=new Image();i.onload=()=>ok(i.width>1);i.onerror=()=>ok(false);setTimeout(()=>ok(false),ESPERA);i.src=u+'?default=false'}))capa=u}
   return a.map(x=>({...x,total:x.total||total,capa:x.capa||capa}));
 }
 async function buscar(q){
@@ -145,15 +157,18 @@ $('#filtro').oninput=e=>{filtro=e.target.value;render()};
 $('#exp').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(livros)],{type:'application/json'}));a.download='estante-backup.json';a.click()};
 $('#imp').onclick=()=>$('#arq').click();
 $('#arq').onchange=async e=>{try{const d=JSON.parse(await e.target.files[0].text());
-  if(!Array.isArray(d)||!d.every(x=>x&&x.id&&x.titulo&&ST[x.status]))throw 0;
-  if(confirm(`Importar ${d.length} livro(s)? Os outros livros da estante continuam.`)){
-    const novos=d.map(x=>({...x,id:String(x.id),total:+x.total||0,atual:+x.atual||0})),t=x=>String(x.titulo).trim().toLowerCase();
+  if(!Array.isArray(d))throw 0;
+  // O id vira endereço na conta Google, então só aceita letras, números, - e _.
+  const novos=d.map(x=>limparLivro(x&&{...x,id:String(x.id??'').replace(/[^\w-]/g,'')})).filter(Boolean),ruins=d.length-novos.length;
+  if(!novos.length)throw 0;
+  if(confirm(`Importar ${novos.length} livro(s)? Os outros livros da estante continuam.`+(ruins?` ${ruins} registro(s) com problema ficam de fora.`:''))){
+    const t=x=>String(x.titulo).trim().toLowerCase();
     livros=[...novos,...livros.filter(l=>!novos.some(n=>n.id===l.id||t(n)===t(l)))];salvar()}
 }catch(err){alert('Arquivo de backup inválido.')}e.target.value=''};
 const nuvem=criarNuvem({app:'estante',colecao:'estante',botao:$('#conta'),
   locais:()=>livros,
   aplicar:lista=>{const ordem=l=>+l.id||0;
-    livros=lista.filter(l=>l&&l.id&&l.titulo&&ST[l.status]).sort((a,b)=>ordem(b)-ordem(a));guardar();render()}});
+    livros=lista.map(limparLivro).filter(Boolean).sort((a,b)=>ordem(b)-ordem(a));guardar();render()}});
 render();
 navigator.storage?.persist?.();
 if('serviceWorker'in navigator&&location.protocol=='https:')navigator.serviceWorker.register('sw.js');
